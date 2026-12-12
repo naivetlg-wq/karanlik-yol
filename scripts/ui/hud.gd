@@ -46,6 +46,7 @@ var interact_btn: TouchButton
 var interact_action := ""
 var tilt_value := 0.0
 var _tilt_ready := false
+var _dir_test := 0.0
 var _pops: Array = []
 var fear := 0.0
 var destination_z := 0.0
@@ -95,6 +96,8 @@ func _build_controls() -> void:
 	b.shape = "pedal"
 	b.font_size = 20
 	_tb("handbrake", Lang.t("hud_handbrake"), true)
+	var gb := _tb("gear_dr", Lang.t("hud_gear"))
+	gb.font_size = 20
 	_tb("steer_left", "◀", true).font_size = 46
 	_tb("steer_right", "▶", true).font_size = 46
 	for a in [["headlights", "FAR"], ["high_beam", "UZUN"], ["signal_left", "◀"], ["hazard", "▲"], ["signal_right", "▶"],
@@ -310,7 +313,9 @@ func _layout() -> void:
 	btn.brake.size = Vector2(pedal_w, 180)
 	btn.handbrake.position = Vector2(s.x - pedal_w * 2 - m * 2, s.y - 180 - m - 78)
 	btn.handbrake.size = Vector2(pedal_w, 66)
-	interact_btn.position = Vector2(s.x - pedal_w * 2 - m * 2, s.y - 180 - m - 160)
+	btn.gear_dr.position = Vector2(s.x - pedal_w - m, s.y - 250 - m - 78)
+	btn.gear_dr.size = Vector2(pedal_w, 66)
+	interact_btn.position = Vector2(s.x - pedal_w * 2 - m * 2, s.y - 250 - m - 160)
 	interact_btn.size = Vector2(pedal_w * 2 + m, 70)
 	btn.steer_left.position = Vector2(m, s.y - 160 - m)
 	btn.steer_left.size = Vector2(150, 160)
@@ -332,7 +337,7 @@ func _layout() -> void:
 		x += bw + 5.0
 	btn.pause.position = Vector2(s.x - 62 - m * 0.5, m * 0.5)
 	btn.pause.size = Vector2(62, 52)
-	lbl_speed.position = Vector2(s.x - pedal_w * 2 - m * 2, s.y - 180 - m - 225)
+	lbl_speed.position = Vector2(s.x - 250, 140)
 	lbl_money.position = Vector2(m, 74)
 	lbl_dist.position = Vector2(m, 100)
 	lbl_obj.position = Vector2(m, 124)
@@ -449,6 +454,8 @@ func _on_button_down(b: TouchButton) -> void:
 			request.emit("pause")
 		"calibrate":
 			calibrate_tilt()
+		"gear_dr":
+			car.do_action("gear_dr")
 		"look_back":
 			car.look_back = true
 		_:
@@ -474,6 +481,8 @@ func _tap_world(pos: Vector2) -> void:
 	if hit and hit.collider.has_meta("action"):
 		car.do_action(hit.collider.get_meta("action"))
 
+## Kalibrasyon iki adımlı: 1) şu anki duruş düz kabul edilir, 2) oyuncu telefonu SAĞA yatırır,
+## oyun bu hareketin yönünü öğrenir. Böylece her telefonda ve her tutuşta yön doğru olur.
 func calibrate_tilt() -> void:
 	var raw := _raw_tilt()
 	if is_nan(raw):
@@ -481,8 +490,21 @@ func calibrate_tilt() -> void:
 		return
 	_tilt_ready = true
 	tilt_value = 0.0
-	GameState.set_setting("tilt_center", raw)
-	show_message(Lang.t("msg_calibrated"))
+	GameState.settings.tilt_center = raw
+	_dir_test = 8.0
+	show_message(Lang.t("msg_tilt_right"), 8.0)
+
+func _update_dir_test(delta_angle: float, dt: float) -> void:
+	_dir_test -= dt
+	if absf(delta_angle) > deg_to_rad(14.0):
+		# sağa yatırılan yön pozitif (sağ) olmalı
+		GameState.settings.invert_tilt = delta_angle < 0.0
+		GameState.settings.tilt_dir_known = true
+		GameState.save_game()
+		_dir_test = 0.0
+		show_message(Lang.t("msg_calibrated"), 3.0)
+	elif _dir_test <= 0.0:
+		show_message(Lang.t("msg_tilt_timeout"), 4.0)
 
 ## Ekran düzlemindeki yerçekimi yönünün açısı. Telefon direksiyon gibi çevrildikçe bu açı değişir.
 ## Eksen düzeninden (iOS/Android, yatay sol/sağ) bağımsız çalışır; referans açı kalibrasyonda alınır.
@@ -501,7 +523,14 @@ func _read_tilt() -> float:
 	if not _tilt_ready:
 		_tilt_ready = true
 		GameState.settings.tilt_center = raw  # oyuna girerken telefonun duruşu düz kabul edilir
+		if not GameState.settings.get("tilt_dir_known", false):
+			_dir_test = 10.0
+			show_message(Lang.t("msg_tilt_right"), 10.0)
 	var delta := wrapf(raw - float(GameState.settings.tilt_center), -PI, PI)
+	if _dir_test > 0.0:
+		_update_dir_test(delta, get_process_delta_time())
+		tilt_value = 0.0
+		return 0.0
 	if GameState.settings.invert_tilt:
 		delta = -delta
 	var v := delta / deg_to_rad(30.0) * float(GameState.settings.tilt_sens)
@@ -557,6 +586,11 @@ func _process(delta: float) -> void:
 		btn.camera.set_active(car.cam_mode == 1)
 		btn.handbrake.set_active(car.parking_brake)
 		btn.ignition.sub = "" if car.engine_on else Lang.t("hud_engine_off")
+		var gs := "R" if car.drive_mode == "R" else ("N" if car.drive_mode == "N" else "D")
+		if btn.gear_dr.sub != gs:
+			btn.gear_dr.sub = gs
+			btn.gear_dr.set_active(gs == "R")
+			btn.gear_dr.queue_redraw()
 	fear_bar.value = fear
 	_vig_mat.set_shader_parameter("fear", fear / 100.0)
 	_flash = maxf(0.0, _flash - delta * 2.5)

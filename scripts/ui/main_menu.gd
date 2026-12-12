@@ -233,7 +233,9 @@ func _build_settings() -> void:
 	var ctl := ["tilt", "wheel", "buttons"]
 	_option(v, Lang.t("set_control"), ctl.map(func(x): return Lang.t("ctl_" + x)), ctl.find(S.control), func(i): GameState.set_setting("control", ctl[i]))
 	_slider(v, Lang.t("set_tilt_sens"), 0.4, 2.5, S.tilt_sens, func(x): GameState.set_setting("tilt_sens", x))
-	_check(v, Lang.t("set_invert_tilt"), S.invert_tilt, func(x): GameState.set_setting("invert_tilt", x))
+	_check(v, Lang.t("set_invert_tilt"), S.invert_tilt, func(x):
+		GameState.settings.tilt_dir_known = true
+		GameState.set_setting("invert_tilt", x))
 	_option(v, Lang.t("set_quality"), [Lang.t("q_low"), Lang.t("q_mid"), Lang.t("q_high")], int(S.quality), func(i): GameState.set_setting("quality", i))
 	_option(v, Lang.t("set_fps"), ["30 FPS", "60 FPS"], 0 if int(S.fps) == 30 else 1, func(i): GameState.set_setting("fps", 30 if i == 0 else 60))
 	_slider(v, Lang.t("set_volume"), 0.0, 1.0, S.volume, func(x): GameState.set_setting("volume", x))

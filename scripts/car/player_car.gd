@@ -353,6 +353,14 @@ func do_action(action: String) -> void:
 			Sfx.play("click", -4, 0.6)
 		"gear_cycle":
 			_cycle_drive_mode()
+		"gear_dr":
+			if absf(fwd_speed) > 1.5:
+				emit_signal("message", Lang.t("msg_stop_to_shift"))
+			else:
+				drive_mode = "R" if drive_mode != "R" else "D"
+				gear = -1 if drive_mode == "R" else 1
+				Sfx.play("tock", -4)
+				emit_signal("message", Lang.t("msg_reverse") if drive_mode == "R" else Lang.t("msg_drive"))
 		"gear_up":
 			_manual_shift(1)
 		"gear_down":

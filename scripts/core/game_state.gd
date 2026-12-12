@@ -67,6 +67,8 @@ var settings := {
 	"mirrors": true,
 	"camera_shake": true,
 	"invert_tilt": false,
+	"tilt_dir_known": false,
+	"settings_rev": 2,
 }
 
 func _ready() -> void:
@@ -116,6 +118,11 @@ func load_game() -> void:
 	var s: Dictionary = cf.get_value("settings", "all", {})
 	for k in s.keys():
 		settings[k] = s[k]
+	if int(s.get("settings_rev", 1)) < 2:
+		# eski sürümdeki eğim ayarları geçersiz: yön testi yeniden yapılacak
+		settings.invert_tilt = false
+		settings.tilt_dir_known = false
+		settings.settings_rev = 2
 
 func reset_progress() -> void:
 	money = 1500; xp = 0; fuel = 9.0; car_health = 100.0; paint = 0; tint = 0
