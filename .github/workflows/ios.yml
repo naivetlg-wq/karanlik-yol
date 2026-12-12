@@ -1,0 +1,84 @@
+# iPhone (iOS) derlemesi - GitHub'ın ücretsiz Mac sunucusunda çalışır.
+# Sonuç: imzasız KaranlikYol.ipa -> Windows'ta Sideloadly ile kendi Apple ID'nizle iPhone'a yüklenir.
+name: iPhone derlemesi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: En yeni Xcode'u seç
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -z "$X" ] && X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+          echo "::notice::Xcode=$X $(xcodebuild -version | head -1)"
+
+      - name: Godot ve iOS şablonlarını indir
+        run: |
+          set -e
+          V=${GODOT_VERSION}
+          curl -L -o godot.zip "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_macos.universal.zip"
+          curl -L -o templates.tpz "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_export_templates.tpz"
+          unzip -q godot.zip
+          TDIR="$HOME/Library/Application Support/Godot/export_templates/${V}.stable"
+          mkdir -p "$TDIR"
+          unzip -q templates.tpz -d tpl
+          cp -R tpl/templates/* "$TDIR/"
+          ls "$TDIR" | head
+
+      - name: Projeyi içe aktar ve Xcode projesi oluştur
+        run: |
+          set -e
+          GODOT="$PWD/Godot.app/Contents/MacOS/Godot"
+          "$GODOT" --headless --path . --import || true
+          mkdir -p build/ios
+          "$GODOT" --headless --path . --export-release "iOS" build/ios/KaranlikYol.ipa
+          ls -la build/ios
+
+      - name: iPhone uygulamasını derle (imzasız)
+        run: |
+          set -eo pipefail
+          cd build/ios
+          ls -la
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -json -project "$PROJ" | python3 -c "import json,sys; print(json.load(sys.stdin)['project']['schemes'][0])")
+          echo "::notice::Proje=$PROJ Sema=$SCHEME"
+          set +e
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release -destination "generic/platform=iOS" \
+            -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" build > xcb.log 2>&1
+          RC=$?
+          set -e
+          tail -40 xcb.log
+          if [ $RC -ne 0 ]; then
+            { grep -A14 "Undefined symbols" xcb.log; grep -E "^ld: |^error:|: error:|warning: Could not find|library not found|framework not found" xcb.log; } | grep -v "^/Applications" | cut -c1-250 | head -45 | while read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+          APP=$(find dd/Build/Products -name "*.app" -type d -maxdepth 3 | head -1)
+          echo "::notice::Uygulama=$APP"
+          ls -la "$APP" | head -30
+          if [ ! -f "$APP/Info.plist" ]; then echo "::error::Info.plist yok: $APP"; exit 1; fi
+          echo "::notice::$(ls "$APP" | tr '\n' ' ' | head -c 900)"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../KaranlikYol.ipa Payload
+          ls -la ../../KaranlikYol.ipa
+
+      - name: IPA dosyasını kaydet
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaranlikYol-iPhone
+          path: KaranlikYol.ipa
+          retention-days: 30
