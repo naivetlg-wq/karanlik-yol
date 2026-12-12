@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   ios:
     runs-on: macos-26
@@ -82,3 +85,10 @@ jobs:
           name: KaranlikYol-iPhone
           path: KaranlikYol.ipa
           retention-days: 30
+
+      - name: IPA'yı indirilebilir sürüm olarak yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete iphone-son --yes --cleanup-tag || true
+          gh release create iphone-son KaranlikYol.ipa --title "iPhone (son sürüm)" --notes "Sideloadly ile yükleyin." --latest
