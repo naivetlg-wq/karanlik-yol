@@ -65,10 +65,10 @@ var settings := {
 	"player_name": 0,
 	"auto_gear": true,
 	"mirrors": true,
-	"camera_shake": true,
+	"camera_shake": false,
 	"invert_tilt": false,
 	"tilt_dir_known": false,
-	"settings_rev": 2,
+	"settings_rev": 3,
 }
 
 func _ready() -> void:
@@ -123,6 +123,9 @@ func load_game() -> void:
 		settings.invert_tilt = false
 		settings.tilt_dir_known = false
 		settings.settings_rev = 2
+	if int(settings.get("settings_rev", 1)) < 3:
+		settings.camera_shake = false   # titreme rahatsız ediciydi: varsayılan kapalı
+		settings.settings_rev = 3
 
 func reset_progress() -> void:
 	money = 1500; xp = 0; fuel = 9.0; car_health = 100.0; paint = 0; tint = 0

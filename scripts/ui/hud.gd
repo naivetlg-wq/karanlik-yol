@@ -533,10 +533,10 @@ func _read_tilt() -> float:
 		return 0.0
 	if GameState.settings.invert_tilt:
 		delta = -delta
-	var v := delta / deg_to_rad(30.0) * float(GameState.settings.tilt_sens)
+	var v := delta / deg_to_rad(40.0) * float(GameState.settings.tilt_sens)
 	if absf(v) < 0.05:
 		v = 0.0
-	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), 0.3)
+	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), 0.15)  # sensör gürültüsünü süz
 	return tilt_value
 
 func _draw_tilt() -> void:

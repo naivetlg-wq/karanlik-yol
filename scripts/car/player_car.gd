@@ -21,6 +21,7 @@ const MAX_TORQUE := 132.0  # Nm (eski 1.6 benzinli)
 var road: Node = null          # Road: yol dışı / bozuk zemin bilgisi
 var weather_grip := 1.0        # hava durumu tutuş çarpanı (yağmur, kar)
 var weather_rain := 0.0
+var night_amb := 0.0           # gece ortam sesi (cırcır böcekleri)
 var input_enabled := true
 
 # --- girişler (HUD ve klavye) ---
@@ -106,7 +107,7 @@ func _ready() -> void:
 	continuous_cd = true
 	can_sleep = false
 	body_entered.connect(_on_body_entered)
-	angular_damp = 0.6
+	angular_damp = 1.2
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp = 0.0
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -275,12 +276,13 @@ func _setup_mirrors() -> void:
 		mirror_cams.append({"cam": cam, "marker": marker, "vp": vp})
 
 func _build_audio() -> void:
-	_snd.engine_low = Sfx.make_loop("engine_low", self, "Master")
-	_snd.engine_high = Sfx.make_loop("engine_high", self, "Master")
+	_snd.engine_low = Sfx.make_loop("engine_low", self, "Outside")
+	_snd.engine_high = Sfx.make_loop("engine_high", self, "Outside")
 	_snd.road = Sfx.make_loop("road_loop", self, "Outside")
 	_snd.skid = Sfx.make_loop("skid_loop", self, "Outside")
 	_snd.wind = Sfx.make_loop("wind_loop", self, "Outside")
 	_snd.rain = Sfx.make_loop("rain_loop", self, "Master")
+	_snd.night = Sfx.make_loop("night_ambience", self, "Outside")
 
 # ======================= ETKİLEŞİMLER =======================
 func do_action(action: String) -> void:
@@ -451,11 +453,13 @@ func _read_inputs(delta: float) -> void:
 		t = 0.0; b = 0.6; s = 0.0
 	throttle = move_toward(throttle, t, delta * 4.0)
 	brake_in = move_toward(brake_in, b, delta * 6.0)
-	var rate := 2.6 * GameState.steering_mult()
-	if absf(kb_s) > 0.0 and absf(hud_steer) < 0.01:
-		steer_in = move_toward(steer_in, s, delta * rate)
-	else:
-		steer_in = lerpf(steer_in, s, clampf(delta * 10.0, 0.0, 1.0))
+	# Gerçekçi direksiyon: girdiye yumuşak eğri (küçük hareket = küçük dönüş),
+	# direksiyon simidi belirli bir hızla döner, bırakınca yavaşça merkeze gelir.
+	s = signf(s) * pow(absf(s), 1.5)
+	var turn_rate := 1.6 * GameState.steering_mult()      # tam kilit ~0.6 sn
+	var back_rate := 2.4                                 # merkeze dönüş
+	var r := back_rate if absf(s) < absf(steer_in) or signf(s) != signf(steer_in) else turn_rate
+	steer_in = move_toward(steer_in, s, delta * r)
 
 func _physics_process(delta: float) -> void:
 	_read_inputs(delta)
@@ -474,10 +478,11 @@ func _physics_process(delta: float) -> void:
 			if _rough_t <= 0.0:
 				_rough_t = randf_range(0.15, 0.6) / info.rough
 				apply_impulse(Vector3(randf_range(-1, 1) * 15.0, randf_range(40.0, 110.0) * info.rough, 0), Vector3(randf_range(-0.7, 0.7), -0.3, randf_range(-1.5, 1.5)))
-				cam_shake = maxf(cam_shake, 0.25 * info.rough)
+				cam_shake = maxf(cam_shake, 0.08 * info.rough)
 	_update_grip(surface)
 	# --- direksiyon (hıza duyarlı) ---
-	var max_steer := lerpf(0.58, 0.11, clampf(speed_kmh / 130.0, 0.0, 1.0))
+	# hız arttıkça tekerlek açısı azalır (gerçek araçlarda olduğu gibi): 0 km/s 0.55, 50 km/s ~0.15, 100 km/s ~0.08 rad
+	var max_steer := 0.55 / (1.0 + speed_kmh / 19.0)
 	steering = -steer_in * max_steer
 	if absf(steer_in) > absf(_steer_peak):
 		_steer_peak = steer_in
@@ -767,37 +772,39 @@ func _update_audio(_delta: float) -> void:
 	var e_low: AudioStreamPlayer = _snd.engine_low
 	var e_high: AudioStreamPlayer = _snd.engine_high
 	var blend := smoothstep(1800.0, 4200.0, r)
-	e_low.pitch_scale = clampf(r / 1000.0, 0.3, 4.0)
-	e_high.pitch_scale = clampf(r / 3500.0, 0.3, 2.2)
+	e_low.pitch_scale = clampf(pow(r / 1000.0, 0.85), 0.5, 3.0)
+	e_high.pitch_scale = clampf(pow(r / 3500.0, 0.85), 0.5, 1.8)
 	var load := 0.6 + throttle * 0.4
 	var exh: float = GameState.upgrades.exhaust * 1.5
-	e_low.volume_db = (linear_to_db(maxf(0.001, (1.0 - blend) * load)) - 6.0 + exh) if on and rpm > 100.0 else -80.0
-	e_high.volume_db = (linear_to_db(maxf(0.001, blend * load)) - 8.0 + exh) if on and rpm > 100.0 else -80.0
+	e_low.volume_db = (linear_to_db(maxf(0.001, (1.0 - blend) * load)) - 9.0 + exh) if on and rpm > 100.0 else -80.0
+	e_high.volume_db = (linear_to_db(maxf(0.001, blend * load)) - 13.0 + exh) if on and rpm > 100.0 else -80.0
 	var sp := speed_kmh
-	(_snd.road as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf(sp / 90.0, 0.0, 1.0))) - 8.0
+	(_snd.road as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf(sp / 110.0, 0.0, 1.0))) - 12.0
 	(_snd.road as AudioStreamPlayer).pitch_scale = clampf(0.7 + sp / 150.0, 0.5, 1.8)
-	(_snd.wind as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf((sp - 30.0) / 120.0, 0.0, 1.0))) - 6.0 + window_open * 8.0
+	(_snd.wind as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf((sp - 40.0) / 120.0, 0.0, 1.0))) - 14.0 + window_open * 9.0
 	var slip := 0.0
 	for w in wheels:
 		var vw: VehicleWheel3D = w
 		if vw.is_in_contact():
 			slip = maxf(slip, 1.0 - vw.get_skidinfo())
-	(_snd.skid as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf((slip - 0.25) * 1.6, 0.0, 1.0))) - 4.0 if sp > 8.0 else -80.0
-	(_snd.rain as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, weather_rain)) - 4.0 + window_open * 4.0
+	(_snd.skid as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, clampf((slip - 0.35) * 1.4, 0.0, 1.0))) - 10.0 if sp > 15.0 else -80.0
+	(_snd.rain as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, weather_rain)) - 8.0 + window_open * 4.0
+	(_snd.night as AudioStreamPlayer).volume_db = linear_to_db(maxf(0.001, night_amb * (1.0 - weather_rain))) - 16.0 + window_open * 8.0
 
 func _update_cameras(delta: float) -> void:
 	cam_shake = maxf(0.0, cam_shake - delta * 1.5)
 	var shake_on: bool = GameState.settings.camera_shake
 	var road_vib := 0.0
 	if shake_on:
-		road_vib = speed_kmh / 6000.0
+		road_vib = 0.0
 	var target_yaw := look_yaw
 	if look_back:
 		target_yaw = deg_to_rad(-150.0)
 	var cy := fp_cam.rotation.y - PI
 	cy = lerp_angle(cy, target_yaw, clampf(delta * 7.0, 0.0, 1.0))
 	var sh := cam_shake if shake_on else 0.0
-	fp_cam.rotation = Vector3(look_pitch + randf_range(-1, 1) * (sh * 0.03 + road_vib), cy + PI + randf_range(-1, 1) * sh * 0.02, 0)
+	var wob := sin(Time.get_ticks_msec() * 0.017) * sh  # yumuşak sallantı (rastgele titreme yok)
+	fp_cam.rotation = Vector3(look_pitch + wob * 0.02, cy + PI + wob * 0.012, 0)
 	fp_cam.position = CarBuilder.EYE + Vector3(-0.08 if look_back else 0.0, 0.0, 0.0)
 	# üçüncü şahıs takip kamerası
 	var back := -global_transform.basis.z

@@ -5,14 +5,14 @@ extends Node
 var _cache := {}
 var _outside_lp: AudioEffectLowPassFilter
 const LOOPS := ["engine_low", "engine_high", "road_loop", "skid_loop", "wind_loop", "rain_loop",
-	"fuel_pump", "heartbeat", "drone_loop", "static_loop", "music_halk", "music_pop", "music_slow"]
+	"fuel_pump", "heartbeat", "drone_loop", "static_loop", "music_halk", "music_pop", "music_slow", "night_ambience"]
 
 func _ready() -> void:
 	_make_bus("Outside", "Master")
 	_make_bus("Radio", "Master")
 	_make_bus("Horror", "Master")
 	_outside_lp = AudioEffectLowPassFilter.new()
-	_outside_lp.cutoff_hz = 900.0
+	_outside_lp.cutoff_hz = 1500.0
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("Outside"), _outside_lp)
 	var radio_fx := AudioEffectReverb.new()
 	radio_fx.wet = 0.08
@@ -33,7 +33,7 @@ func _make_bus(bus_name: String, send: String) -> void:
 
 ## Cam açıklığı 0..1: açıkken dış sesler net ve yüksek duyulur.
 func set_window_open(amount: float) -> void:
-	_outside_lp.cutoff_hz = lerp(900.0, 16000.0, clamp(amount, 0.0, 1.0))
+	_outside_lp.cutoff_hz = lerp(1500.0, 12000.0, clamp(amount, 0.0, 1.0))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Outside"), lerp(-6.0, 2.0, amount))
 
 func set_radio_volume(v: float) -> void:

@@ -110,6 +110,7 @@ func _process(delta: float) -> void:
 	var n := env.night_factor()
 	car.weather_grip = env.grip_factor()
 	car.weather_rain = env.cur.rain
+	car.night_amb = n if road.zone_at(car.global_position.z).type not in ["town", "tunnel"] else 0.0
 	road.set_weather(clampf(env.cur.rain * 1.3 + env.cur.snow * 0.3, 0.0, 1.0), env.cur.snow)
 	road.set_night(n)
 	traffic.night = n > 0.45
