@@ -156,6 +156,8 @@ func cut(duration := 4.0) -> void:
 	_update_display()
 
 func set_powered(v: bool) -> void:
+	if v == powered:
+		return  # her karede çağrılır: değişiklik yoksa yayını yeniden başlatma
 	powered = v
 	if not v and on:
 		_music.stop()

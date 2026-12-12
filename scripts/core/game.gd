@@ -185,6 +185,7 @@ func _on_request(what: String) -> void:
 			hud.close_pause()
 		"restart":
 			get_tree().paused = false
+			GameState.car_health = maxf(GameState.car_health, 70.0)
 			GameState.use_checkpoint = mode == "story" and GameState.checkpoint.has("z")
 			_save()
 			get_tree().reload_current_scene()
@@ -199,6 +200,10 @@ func _on_request(what: String) -> void:
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 		"retry":
 			get_tree().paused = false
+			# çekici + acil tamir: araç yeniden kullanılabilir hale gelir
+			GameState.car_health = maxf(GameState.car_health, 70.0)
+			GameState.fuel = maxf(GameState.fuel, 10.0)
+			GameState.save_game()
 			GameState.use_checkpoint = GameState.checkpoint.has("z")
 			get_tree().reload_current_scene()
 
@@ -298,6 +303,8 @@ func finish_chapter() -> void:
 
 func _save() -> void:
 	car.save_state()
+	if GameState.car_health <= 0.0:
+		GameState.car_health = 70.0
 	GameState.save_game()
 
 func _notification(what: int) -> void:

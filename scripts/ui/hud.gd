@@ -102,7 +102,7 @@ func _build_controls() -> void:
 	_tb("steer_right", "▶", true).font_size = 46
 	for a in [["headlights", "FAR"], ["high_beam", "UZUN"], ["signal_left", "◀"], ["hazard", "▲"], ["signal_right", "▶"],
 			["wipers", "SİLECEK"], ["radio", "RADYO"], ["radio_next", "KANAL"], ["camera", "KAMERA"], ["look_back", "ARKA"],
-			["horn", "KORNA"], ["ignition", "MOTOR"], ["door_lock", "KİLİT"], ["window", "CAM"], ["pause", "II"]]:
+			["horn", "KORNA"], ["ignition", "MOTOR"], ["seatbelt", "KEMER"], ["door_lock", "KİLİT"], ["window", "CAM"], ["pause", "II"]]:
 		var tb := _tb(a[0], Lang.t("hud_" + a[0]) if Lang.has("hud_" + a[0]) else a[1])
 		tb.font_size = 13
 		if a[0] in ["signal_left", "signal_right", "hazard", "pause"]:
@@ -328,7 +328,7 @@ func _layout() -> void:
 	btn.calibrate.position = Vector2(m + 250, s.y - 60 - m)
 	btn.calibrate.size = Vector2(110, 52)
 	var top := ["headlights", "high_beam", "signal_left", "hazard", "signal_right", "wipers", "radio", "radio_next",
-		"camera", "look_back", "horn", "ignition", "door_lock", "window"]
+		"camera", "look_back", "horn", "ignition", "seatbelt", "door_lock", "window"]
 	var bw := minf(78.0, (s.x - 2 * m - 70.0) / top.size() - 5.0)
 	var x := s.x * 0.5 - (top.size() * (bw + 5.0)) * 0.5
 	for k in top:
@@ -582,6 +582,7 @@ func _process(delta: float) -> void:
 		btn.radio.set_active(car.radio.on)
 		btn.ignition.set_active(car.engine_on)
 		btn.door_lock.set_active(car.locked)
+		btn.seatbelt.set_active(car.seatbelt)
 		btn.window.set_active(car.window_target > 0.5)
 		btn.camera.set_active(car.cam_mode == 1)
 		btn.handbrake.set_active(car.parking_brake)
