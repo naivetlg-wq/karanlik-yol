@@ -45,6 +45,7 @@ var panel_end: PanelContainer
 var interact_btn: TouchButton
 var interact_action := ""
 var tilt_value := 0.0
+var _tilt_ready := false
 var _pops: Array = []
 var fear := 0.0
 var destination_z := 0.0
@@ -474,26 +475,39 @@ func _tap_world(pos: Vector2) -> void:
 		car.do_action(hit.collider.get_meta("action"))
 
 func calibrate_tilt() -> void:
-	GameState.set_setting("tilt_center", _raw_tilt())
+	var raw := _raw_tilt()
+	if is_nan(raw):
+		show_message(Lang.t("msg_no_sensor"))
+		return
+	_tilt_ready = true
+	tilt_value = 0.0
+	GameState.set_setting("tilt_center", raw)
 	show_message(Lang.t("msg_calibrated"))
 
+## Ekran düzlemindeki yerçekimi yönünün açısı. Telefon direksiyon gibi çevrildikçe bu açı değişir.
+## Eksen düzeninden (iOS/Android, yatay sol/sağ) bağımsız çalışır; referans açı kalibrasyonda alınır.
 func _raw_tilt() -> float:
 	var g := Input.get_gravity()
 	if g.length() < 0.1:
 		g = Input.get_accelerometer()
-	if g.length() < 0.1:
-		return 0.0
-	var s := -signf(g.x) if absf(g.x) > 0.01 else 1.0
-	return atan2(g.y * s, sqrt(g.x * g.x + g.z * g.z))
+	if Vector2(g.x, g.y).length() < 0.5:
+		return NAN
+	return atan2(g.x, g.y)
 
 func _read_tilt() -> float:
-	var raw := _raw_tilt() - float(GameState.settings.tilt_center)
+	var raw := _raw_tilt()
+	if is_nan(raw):
+		return tilt_value
+	if not _tilt_ready:
+		_tilt_ready = true
+		GameState.settings.tilt_center = raw  # oyuna girerken telefonun duruşu düz kabul edilir
+	var delta := -wrapf(raw - float(GameState.settings.tilt_center), -PI, PI)
 	if GameState.settings.invert_tilt:
-		raw = -raw
-	var v := raw / deg_to_rad(32.0) * float(GameState.settings.tilt_sens)
-	if absf(v) < 0.04:
+		delta = -delta
+	var v := delta / deg_to_rad(30.0) * float(GameState.settings.tilt_sens)
+	if absf(v) < 0.05:
 		v = 0.0
-	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), 0.25)
+	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), 0.3)
 	return tilt_value
 
 func _draw_tilt() -> void:
