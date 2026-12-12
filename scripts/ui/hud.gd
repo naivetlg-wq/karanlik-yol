@@ -501,7 +501,7 @@ func _read_tilt() -> float:
 	if not _tilt_ready:
 		_tilt_ready = true
 		GameState.settings.tilt_center = raw  # oyuna girerken telefonun duruşu düz kabul edilir
-	var delta := -wrapf(raw - float(GameState.settings.tilt_center), -PI, PI)
+	var delta := wrapf(raw - float(GameState.settings.tilt_center), -PI, PI)
 	if GameState.settings.invert_tilt:
 		delta = -delta
 	var v := delta / deg_to_rad(30.0) * float(GameState.settings.tilt_sens)
