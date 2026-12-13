@@ -117,8 +117,8 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 	MeshKit.box(root, Vector3(1.52, 0.05, 0.32), Vector3(0, 0.41, 0.72), MeshKit.mat(Color(0.06, 0.055, 0.055), 0.85), Vector3(-0.12, 0, 0))
 	MeshKit.box(root, Vector3(1.5, 0.3, 0.06), Vector3(0, 0.0, 0.85), plastic)                                       # alt panel
 	MeshKit.box(root, Vector3(0.6, 0.08, 0.3), Vector3(-0.42, 0.18, 0.5), trim)                                     # torpido kapağı
-	MeshKit.box(root, Vector3(0.5, 0.03, 0.2), Vector3(DRIVER_X, 0.585, 0.53), plastic, Vector3(0.12, 0, 0))     # gösterge siperi
-	MeshKit.box(root, Vector3(0.5, 0.2, 0.06), Vector3(DRIVER_X, 0.48, 0.5), dark)                                # gösterge arka paneli
+	MeshKit.box(root, Vector3(0.46, 0.012, 0.1), Vector3(DRIVER_X, 0.588, 0.49), plastic)     # gösterge siperi (ince, göstergeyi kapatmaz)
+	MeshKit.box(root, Vector3(0.46, 0.23, 0.04), Vector3(DRIVER_X, 0.47, 0.5), dark)                                # gösterge arka paneli
 	MeshKit.box(root, Vector3(0.3, 0.36, 0.5), Vector3(0, 0.08, 0.46), trim)                                        # orta konsol
 	MeshKit.box(root, Vector3(0.24, 0.16, 1.0), Vector3(0, -0.05, -0.2), trim)                                      # tünel
 	for vx in [0.68, 0.1, -0.1, -0.68]:                                                                        # havalandırma ızgaraları
@@ -138,7 +138,7 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cm.albedo_texture = vp.get_texture()
 	r["cluster_mat"] = cm
-	MeshKit.quad(root, Vector2(0.42, 0.21), Vector3(DRIVER_X, 0.475, 0.465), cm, Vector3(-0.2, PI, 0))
+	MeshKit.quad(root, Vector2(0.42, 0.21), Vector3(DRIVER_X, 0.475, 0.44), cm, Vector3(-0.2, PI, 0))
 	# Direksiyon
 	MeshKit.cyl(root, 0.035, 0.32, Vector3(DRIVER_X, 0.34, 0.42), plastic, Vector3(deg_to_rad(64), 0, 0))
 	var wheel_pivot := Node3D.new()

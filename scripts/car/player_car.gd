@@ -82,6 +82,8 @@ var cam_shake := 0.0
 var _cam_yaw := 0.0
 var _cam_tilt := Quaternion.IDENTITY
 var _cam_tilt_ok := false
+var _tp_yaw := 0.0
+var _tp_ok := false
 var head_light_l: SpotLight3D
 var head_light_r: SpotLight3D
 var interior_omni: OmniLight3D
@@ -614,7 +616,10 @@ func _on_body_entered(body: Node) -> void:
 	var dmg := strength * 0.35 * (1.0 if seatbelt else 1.6)
 	health = maxf(0.0, health - dmg)
 	cam_shake = clampf(strength / 40.0, 0.3, 1.2)
-	Sfx.play("crash", clampf(-14.0 + strength * 0.2, -14.0, 3.0))
+	if strength < 22.0:
+		Sfx.play("crash_light", clampf(-12.0 + strength * 0.25, -12.0, -2.0), randf_range(0.9, 1.1))
+	else:
+		Sfx.play("crash", clampf(-8.0 + strength * 0.15, -8.0, 3.0), randf_range(0.92, 1.06))
 	GameState.stats.crashes += 1
 	crashed.emit(strength, body)
 
@@ -643,7 +648,7 @@ func _process(delta: float) -> void:
 		wiper_phase += delta * wiper_speed
 		if int(prev * 2.0) != int(wiper_phase * 2.0):
 			glass_wet = glass_wet * 0.15
-			Sfx.play("wiper", -16)
+			Sfx.play("wiper", -13, randf_range(0.96, 1.04))
 	else:
 		wiper_phase = 0.0 if fmod(wiper_phase, 1.0) < 0.05 else wiper_phase + delta * 1.3
 	glass_wet = clampf(glass_wet + weather_rain * delta * (0.18 + speed_kmh * 0.002), 0.0, 1.0)
@@ -832,18 +837,14 @@ func _update_cameras(delta: float) -> void:
 	var look := Basis(Vector3.UP, _cam_yaw + PI) * Basis(Vector3.RIGHT, look_pitch + wob * 0.02)
 	var eye := CarBuilder.EYE + Vector3(-0.08 if look_back else 0.0, 0.0, 0.0)
 	fp_cam.global_transform = Transform3D(Basis(cam_q) * look, xf * eye)
-	# üçüncü şahıs takip kamerası (yakın, aracın hemen arkasında)
-	var back := -fwd
-	back.y = 0.0
-	back = back.normalized()
-	var desired := xf.origin + back * 3.9 + Vector3.UP * 1.55
-	if delta > 0.0:
-		tp_cam.global_position = tp_cam.global_position.lerp(desired, clampf(delta * 10.0, 0.0, 1.0))
-	if tp_cam.global_position.distance_to(xf.origin) > 12.0:
-		tp_cam.global_position = desired
-	var aim := xf.origin + Vector3.UP * 0.95 + flat.normalized() * 3.0
-	if tp_cam.global_position.distance_to(aim) > 0.1:
-		tp_cam.look_at(aim)
+	# üçüncü şahıs takip kamerası: araca sabit mesafede kilitli (hızlanınca geride kalmaz),
+	# sadece yön değişimi yumuşatılır
+	var car_yaw := atan2(flat.x, flat.z)
+	_tp_yaw = lerp_angle(_tp_yaw, car_yaw, clampf(delta * 8.0, 0.0, 1.0)) if _tp_ok else car_yaw
+	_tp_ok = true
+	var dir := Vector3(sin(_tp_yaw), 0.0, cos(_tp_yaw))
+	tp_cam.global_position = xf.origin - dir * 4.5 + Vector3.UP * 1.75
+	tp_cam.look_at(xf.origin + Vector3.UP * 0.9 + dir * 3.0)
 
 func _update_mirrors() -> void:
 	for m in mirror_cams:
