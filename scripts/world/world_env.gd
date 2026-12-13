@@ -64,6 +64,7 @@ func _ready() -> void:
 	_make_particles()
 	# ay: parlayan disk + hale
 	moon_disk = MeshInstance3D.new()
+	moon_disk.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var sm := SphereMesh.new()
 	sm.radius = 14.0
 	sm.height = 28.0
@@ -75,6 +76,7 @@ func _ready() -> void:
 	moon_disk.material_override = mm
 	add_child(moon_disk)
 	moon_halo = Sprite3D.new()
+	moon_halo.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var g := Gradient.new()
 	g.set_color(0, Color(0.75, 0.82, 1.0, 0.55))
 	g.set_color(1, Color(0.5, 0.6, 0.9, 0.0))
@@ -95,6 +97,7 @@ func _ready() -> void:
 
 func _make_particles() -> void:
 	rain_fx = CPUParticles3D.new()
+	rain_fx.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	rain_fx.amount = [250, 600, 1100][quality]
 	rain_fx.lifetime = 0.9
 	rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX

@@ -104,7 +104,7 @@ func _physics_process(delta):
 	var look = z + 10.0 + car.speed_kmh * 0.18
 	var tx = road.center_x(look) + lane
 	var local = car.to_local(Vector3(tx, car.global_position.y, look))
-	car.hud_steer = clamp(-local.x * 0.3, -1, 1)
+	car.hud_steer = clamp(-local.x * 0.15, -1, 1)
 	if not car.engine_on and car.cranking <= 0.0 and car.fuel > 0.1:
 		car.toggle_engine()
 	game.hud.btn.accelerate.down = car.speed_kmh < want_speed - 2

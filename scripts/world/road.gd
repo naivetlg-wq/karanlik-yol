@@ -235,6 +235,7 @@ func _make_shared_meshes() -> void:
 
 func _build_horizon() -> void:
 	_horizon = Node3D.new()
+	_horizon.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_horizon)
 	var m := MeshKit.mat(Color(0.2, 0.25, 0.19), 1.0)
 	var r := RandomNumberGenerator.new()

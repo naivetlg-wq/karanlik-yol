@@ -32,7 +32,7 @@ func end() -> void:
 
 func _process(delta: float) -> void:
 	if not touching and absf(angle) > 0.001:
-		angle = move_toward(angle, 0.0, delta * 5.0)
+		angle = move_toward(angle, 0.0, delta * 10.0)
 		queue_redraw()
 
 func _draw() -> void:

@@ -79,6 +79,9 @@ var look_yaw := 0.0
 var look_pitch := -0.08
 var look_back := false
 var cam_shake := 0.0
+var _cam_yaw := 0.0
+var _cam_tilt := Quaternion.IDENTITY
+var _cam_tilt_ok := false
 var head_light_l: SpotLight3D
 var head_light_r: SpotLight3D
 var interior_omni: OmniLight3D
@@ -229,6 +232,8 @@ func _build_cameras() -> void:
 	fp_cam.near = 0.03
 	fp_cam.far = 900
 	fp_cam.cull_mask = 0xFFFFF & ~MeshKit.L_SHELL & ~MeshKit.L_MIRROR_ONLY
+	fp_cam.top_level = true   # sürücü kamerası gövdenin sarsıntısını süzerek takip eder
+	fp_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(fp_cam)
 	fp_cam.current = true
 	tp_cam = Camera3D.new()
@@ -236,6 +241,7 @@ func _build_cameras() -> void:
 	tp_cam.far = 900
 	tp_cam.cull_mask = 0xFFFFF & ~MeshKit.L_MIRROR_ONLY
 	tp_cam.top_level = true
+	tp_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(tp_cam)
 	_setup_mirrors()
 
@@ -262,6 +268,7 @@ func _setup_mirrors() -> void:
 		cam.near = 0.05
 		cam.far = 400
 		cam.cull_mask = 0xFFFFF
+		cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		vp.add_child(cam)
 		var marker := Node3D.new()
 		marker.position = d.pos
@@ -455,9 +462,11 @@ func _read_inputs(delta: float) -> void:
 	brake_in = move_toward(brake_in, b, delta * 6.0)
 	# Gerçekçi direksiyon: girdiye yumuşak eğri (küçük hareket = küçük dönüş),
 	# direksiyon simidi belirli bir hızla döner, bırakınca yavaşça merkeze gelir.
-	s = signf(s) * pow(absf(s), 1.5)
-	var turn_rate := 1.6 * GameState.steering_mult()      # tam kilit ~0.6 sn
-	var back_rate := 2.4                                 # merkeze dönüş
+	s = signf(s) * pow(absf(s), 1.25)
+	# Tuşlarda direksiyon yumuşak döner; eğme/simit zaten analog olduğundan hemen tepki verir.
+	var analog: bool = GameState.settings.control != "buttons"
+	var turn_rate := (6.0 if analog else 3.2) * GameState.steering_mult()
+	var back_rate := 6.0 if analog else 4.5              # merkeze dönüş (bırakınca araç hemen düzelir)
 	var r := back_rate if absf(s) < absf(steer_in) or signf(s) != signf(steer_in) else turn_rate
 	steer_in = move_toward(steer_in, s, delta * r)
 
@@ -477,12 +486,12 @@ func _physics_process(delta: float) -> void:
 			_rough_t -= delta
 			if _rough_t <= 0.0:
 				_rough_t = randf_range(0.15, 0.6) / info.rough
-				apply_impulse(Vector3(randf_range(-1, 1) * 15.0, randf_range(40.0, 110.0) * info.rough, 0), Vector3(randf_range(-0.7, 0.7), -0.3, randf_range(-1.5, 1.5)))
+				apply_impulse(Vector3(randf_range(-1, 1) * 5.0, randf_range(15.0, 40.0) * info.rough, 0), Vector3(randf_range(-0.7, 0.7), -0.3, randf_range(-1.5, 1.5)))
 				cam_shake = maxf(cam_shake, 0.08 * info.rough)
 	_update_grip(surface)
 	# --- direksiyon (hıza duyarlı) ---
-	# hız arttıkça tekerlek açısı azalır (gerçek araçlarda olduğu gibi): 0 km/s 0.55, 50 km/s ~0.15, 100 km/s ~0.08 rad
-	var max_steer := 0.55 / (1.0 + speed_kmh / 19.0)
+	# hız arttıkça tekerlek açısı azalır: 0 km/s 0.55, 50 km/s ~0.24, 100 km/s ~0.15 rad (virajları dönebilecek kadar)
+	var max_steer := 0.55 / (1.0 + speed_kmh / 38.0)
 	steering = -steer_in * max_steer
 	if absf(steer_in) > absf(_steer_peak):
 		_steer_peak = steer_in
@@ -800,26 +809,45 @@ func _update_cameras(delta: float) -> void:
 	var target_yaw := look_yaw
 	if look_back:
 		target_yaw = deg_to_rad(-150.0)
-	var cy := fp_cam.rotation.y - PI
-	cy = lerp_angle(cy, target_yaw, clampf(delta * 7.0, 0.0, 1.0))
+	_cam_yaw = lerp_angle(_cam_yaw, target_yaw, clampf(delta * 7.0, 0.0, 1.0))
 	var sh := cam_shake if shake_on else 0.0
 	var wob := sin(Time.get_ticks_msec() * 0.017) * sh  # yumuşak sallantı (rastgele titreme yok)
-	fp_cam.rotation = Vector3(look_pitch + wob * 0.02, cy + PI + wob * 0.012, 0)
-	fp_cam.position = CarBuilder.EYE + Vector3(-0.08 if look_back else 0.0, 0.0, 0.0)
-	# üçüncü şahıs takip kamerası
-	var back := -global_transform.basis.z
+	# Aracın ekranda çizilen (ara kareleri hesaplanmış) konumu: 120 Hz ekranlarda titreme olmaz
+	var xf := get_global_transform_interpolated()
+	var fwd := xf.basis.z
+	var flat := Vector3(fwd.x, 0.0, fwd.z)
+	if flat.length() < 0.01:
+		flat = Vector3.BACK
+	var level := Basis.looking_at(-flat.normalized(), Vector3.UP)  # gövdenin yatay hali
+	# Gövdenin yalpalaması/ön-arka sallanması kameraya sadece %30 geçer (insan başı gibi dengeler)
+	var body_q := xf.basis.orthonormalized().get_rotation_quaternion()
+	var lvl_q := level.get_rotation_quaternion()
+	var tilt_q := lvl_q.slerp(body_q, 0.3)
+	_cam_tilt = _cam_tilt.slerp(tilt_q, clampf(delta * 6.0, 0.0, 1.0)) if _cam_tilt_ok else tilt_q
+	_cam_tilt_ok = true
+	# yön (sağ-sol) hemen takip edilir, sadece eğim süzülür
+	var yaw_fix := Quaternion(Vector3.UP, Basis(_cam_tilt).get_euler().y)
+	var keep := Quaternion(Vector3.UP, Basis(tilt_q).get_euler().y)
+	var cam_q := keep * yaw_fix.inverse() * _cam_tilt
+	var look := Basis(Vector3.UP, _cam_yaw + PI) * Basis(Vector3.RIGHT, look_pitch + wob * 0.02)
+	var eye := CarBuilder.EYE + Vector3(-0.08 if look_back else 0.0, 0.0, 0.0)
+	fp_cam.global_transform = Transform3D(Basis(cam_q) * look, xf * eye)
+	# üçüncü şahıs takip kamerası (yakın, aracın hemen arkasında)
+	var back := -fwd
 	back.y = 0.0
 	back = back.normalized()
-	var desired := global_position + back * 5.2 + Vector3.UP * 1.75
+	var desired := xf.origin + back * 3.9 + Vector3.UP * 1.55
 	if delta > 0.0:
-		tp_cam.global_position = tp_cam.global_position.lerp(desired, clampf(delta * 5.0, 0.0, 1.0))
-	if tp_cam.global_position.distance_to(global_position) > 25.0:
+		tp_cam.global_position = tp_cam.global_position.lerp(desired, clampf(delta * 10.0, 0.0, 1.0))
+	if tp_cam.global_position.distance_to(xf.origin) > 12.0:
 		tp_cam.global_position = desired
-	tp_cam.look_at(global_position + Vector3.UP * 0.9 + global_transform.basis.z * 2.0)
+	var aim := xf.origin + Vector3.UP * 0.95 + flat.normalized() * 3.0
+	if tp_cam.global_position.distance_to(aim) > 0.1:
+		tp_cam.look_at(aim)
 
 func _update_mirrors() -> void:
 	for m in mirror_cams:
-		(m.cam as Camera3D).global_transform = (m.marker as Node3D).global_transform
+		(m.cam as Camera3D).global_transform = (m.marker as Node3D).get_global_transform_interpolated()
 
 func active_camera() -> Camera3D:
 	return fp_cam if cam_mode == 0 else tp_cam

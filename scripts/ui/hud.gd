@@ -534,9 +534,10 @@ func _read_tilt() -> float:
 	if GameState.settings.invert_tilt:
 		delta = -delta
 	var v := delta / deg_to_rad(40.0) * float(GameState.settings.tilt_sens)
-	if absf(v) < 0.05:
-		v = 0.0
-	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), 0.15)  # sensör gürültüsünü süz
+	# küçük ölü bölge (atlama yapmadan), sonra kare hızından bağımsız hızlı süzgeç (~0.07 sn)
+	v = signf(v) * maxf(0.0, absf(v) - 0.04) / 0.96
+	var k := 1.0 - exp(-get_process_delta_time() / 0.07)
+	tilt_value = lerpf(tilt_value, clampf(v, -1.0, 1.0), k)  # sensör gürültüsünü süz
 	return tilt_value
 
 func _draw_tilt() -> void:
