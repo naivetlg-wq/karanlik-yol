@@ -26,7 +26,7 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 	body = bd.paint_mat
 	r["paint_mat"] = body
 	r["headlight_meshes"] = [bd.hl_l, bd.hl_r]
-	var rz := -CarBody.LEN - 0.005
+	var rz := -CarBody.lr() - 0.005
 	var tail_mat := StandardMaterial3D.new()
 	tail_mat.albedo_color = Color(0.4, 0.02, 0.02)
 	tail_mat.metallic = 0.3
@@ -56,14 +56,14 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 		m.emission = Color(1, 0.55, 0.05)
 		m.emission_energy_multiplier = 0.0
 		sig[side] = m
-		MeshKit.box(root, Vector3(0.1, 0.135, 0.03), Vector3(0.83 * sx, 0.26, CarBody.LEN - 0.02), m, Vector3.ZERO, SH)
+		MeshKit.box(root, Vector3(0.1, 0.135, 0.03), Vector3((float(CarBody.M.hw) - 0.03) * sx, clampf(float(CarBody.M.nose) - 0.13, 0.2, 0.4), CarBody.lf() - 0.02), m, Vector3.ZERO, SH)
 		MeshKit.box(root, Vector3(0.12, 0.13, 0.03), Vector3(0.8 * sx, 0.33, rz - 0.01), m, Vector3.ZERO, SH)
 		MeshKit.box(root, Vector3(0.015, 0.035, 0.09), Vector3(0.88 * sx, 0.3, 1.75), m, Vector3.ZERO, SH)
 	r["signal_mats"] = sig
 	# Plakalar
 	var plate_mat := MeshKit.mat(Color(0.92, 0.92, 0.9), 0.5)
 	var plate_blue := MeshKit.mat(Color(0.05, 0.15, 0.6), 0.5)
-	for zz in [CarBody.LEN + 0.13, -CarBody.LEN - 0.13]:
+	for zz in [CarBody.lf() + 0.13, -CarBody.lr() - 0.13]:
 		var fy := 0.1 if zz < 0 else -0.02
 		MeshKit.box(root, Vector3(0.52, 0.11, 0.01), Vector3(0, fy, zz), plate_mat, Vector3.ZERO, SH)
 		MeshKit.box(root, Vector3(0.05, 0.11, 0.012), Vector3(-0.235 if zz > 0 else 0.235, fy, zz), plate_blue, Vector3.ZERO, SH)
@@ -94,7 +94,10 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 	var gl := MeshKit.glass()
 	var glass_tint: Color = [Color(0.55, 0.65, 0.7, 0.18), Color(0.1, 0.12, 0.13, 0.55), Color(0.02, 0.02, 0.03, 0.8)][clampi(GameState.tint, 0, 2)]
 	var gl_t := MeshKit.glass(glass_tint)
-	MeshKit.poly(root, PackedVector3Array([Vector3(-0.74, 0.5, -1.52), Vector3(0.74, 0.5, -1.52), Vector3(0.65, 0.935, -1.12), Vector3(-0.65, 0.935, -1.12)]), gl_t)
+	var cr := float(CarBody.M.cabin_r)
+	var rgb := CarBody.rear_glass_bottom()
+	var rh := float(CarBody.M.roof_h) - 1.0
+	MeshKit.poly(root, PackedVector3Array([Vector3(-0.74, rgb.y, rgb.x), Vector3(0.74, rgb.y, rgb.x), Vector3(0.65, 0.935 + rh, cr), Vector3(-0.65, 0.935 + rh, cr)]), gl_t)
 	# sürücü camı (açılır) ayrı düğümde
 	var win := Node3D.new()
 	root.add_child(win)
@@ -102,13 +105,14 @@ static func build(root: Node3D, paint: Color) -> Dictionary:
 	MeshKit.poly(win, PackedVector3Array([Vector3(0.81, 0.47, 0.74), Vector3(0.81, 0.47, -0.36), Vector3(0.73, 0.93, -0.36), Vector3(0.73, 0.93, 0.1)]), gl)
 	MeshKit.poly(root, PackedVector3Array([Vector3(-0.81, 0.47, 0.74), Vector3(-0.81, 0.47, -0.36), Vector3(-0.73, 0.93, -0.36), Vector3(-0.73, 0.93, 0.1)]), gl)
 	for sx in [1.0, -1.0]:
-		MeshKit.poly(root, PackedVector3Array([Vector3(0.81 * sx, 0.47, -0.4), Vector3(0.81 * sx, 0.47, -1.44), Vector3(0.73 * sx, 0.9, -1.1), Vector3(0.73 * sx, 0.93, -0.4)]), gl_t)
+		var sb := rgb.x + 0.08 if CarBody.style() == "sedan" else maxf(rgb.x + 0.1, cr - 0.3)
+		MeshKit.poly(root, PackedVector3Array([Vector3(0.81 * sx, 0.47, -0.4), Vector3(0.81 * sx, 0.47, sb), Vector3(0.73 * sx, 0.9 + rh, cr + 0.02), Vector3(0.73 * sx, 0.93 + rh, -0.4)]), gl_t)
 		MeshKit.beam(root, Vector3(0.77 * sx, 0.46, 0.79), Vector3(0.68 * sx, 0.95, 0.07), 0.05, 0.07, dark)   # A direği
 		MeshKit.beam(root, Vector3(0.82 * sx, 0.46, -0.38), Vector3(0.74 * sx, 0.95, -0.38), 0.06, 0.08, dark)  # B direği
-		MeshKit.beam(root, Vector3(0.79 * sx, 0.48, -1.5), Vector3(0.69 * sx, 0.95, -1.1), 0.1, 0.08, body)    # C direği
-		MeshKit.box(root, Vector3(0.05, 0.035, 1.25), Vector3(0.71 * sx, 0.94, -0.52), dark)                    # tavan rayı
+		MeshKit.beam(root, Vector3(0.79 * sx, rgb.y - 0.02, rgb.x + 0.02), Vector3(0.69 * sx, 0.95 + rh, cr + 0.02), 0.1, 0.08, body)    # C direği
+		MeshKit.box(root, Vector3(0.05, 0.035, 0.08 - cr), Vector3(0.71 * sx, 0.94 + rh, (0.08 + cr) * 0.5), dark)                    # tavan rayı
 	MeshKit.box(root, Vector3(1.4, 0.04, 0.06), Vector3(0, 0.955, 0.06), trim)
-	MeshKit.box(root, Vector3(1.4, 0.04, 0.06), Vector3(0, 0.955, -1.12), trim)
+	MeshKit.box(root, Vector3(1.4, 0.04, 0.06), Vector3(0, 0.955 + rh, cr), trim)
 	MeshKit.box(root, Vector3(1.5, 0.035, 1.24), Vector3(0, 0.95, -0.53), headliner)                           # tavan döşemesi
 
 	# ---------------- İÇ MEKÂN ----------------

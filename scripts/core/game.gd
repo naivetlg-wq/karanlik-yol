@@ -96,6 +96,7 @@ func place_car(z: float, story: bool, lane_offset := -1.8) -> void:
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 	car._crash_cool = 2.5
+	car.reset_physics_interpolation()
 	road.player = car
 	road._process(0.0)
 
@@ -199,6 +200,9 @@ func _on_request(what: String) -> void:
 			_save()
 			GameState.set_meta("open_garage", true)
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		"continue_gold":
+			get_tree().paused = false
+			_continue_with_gold()
 		"retry":
 			get_tree().paused = false
 			# çekici + acil tamir: araç yeniden kullanılabilir hale gelir
@@ -254,6 +258,9 @@ func _buy_fuel(liters: float) -> void:
 func _on_overtake(bonus: int, opposite: bool) -> void:
 	GameState.add_money(bonus)
 	GameState.stats.overtakes += 1
+	if GameState.stats.overtakes % 10 == 0:
+		GameState.add_gold(1)
+		hud.pop(Lang.t("pop_gold"))
 	hud.pop((Lang.t("pop_overtake_opp") if opposite else Lang.t("pop_overtake")) + " +%d" % bonus)
 
 func _on_crash(strength: float, body: Node) -> void:
@@ -295,9 +302,33 @@ func _fail(reason: String) -> void:
 	car.input_enabled = false
 	Sfx.play("sting", -2, 0.6)
 	_save()
-	hud.open_end(Lang.t("fail_title"), reason, [["retry", Lang.t("btn_retry")], ["main_menu", Lang.t("pause_menu")]])
+	var cost := GameState.CONTINUE_COST * int(pow(2, _continues))
+	var acts := [["continue_gold", Lang.t("btn_continue_gold") % cost], ["retry", Lang.t("btn_retry")], ["main_menu", Lang.t("pause_menu")]]
+	hud.open_end(Lang.t("fail_title"), reason + ("" if GameState.gold >= cost else "\n" + Lang.t("no_gold") % cost), acts)
+
+## Altınla kaldığın yerden devam: araç yolun ortasına, şeride geri konur, tamir edilir.
+var _continues := 0
+func _continue_with_gold() -> void:
+	var cost := GameState.CONTINUE_COST * int(pow(2, _continues))
+	if not GameState.spend_gold(cost):
+		return
+	_continues += 1
+	_ended = false
+	hud.close_end()
+	car.health = maxf(car.health, 60.0)
+	car.fuel = maxf(car.fuel, 8.0)
+	car.seatbelt = true
+	var z := car.global_position.z - 12.0   # kaza yerinin biraz gerisinden, kendi şeridinde
+	place_car(z, mode == "story")
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.input_enabled = true
+	if not car.engine_on:
+		car.toggle_engine()
+	Sfx.play("coin", -2)
 
 func finish_chapter() -> void:
+	GameState.add_gold(10)
 	_ended = true
 	hud.fade_to(0.55)
 	_save()

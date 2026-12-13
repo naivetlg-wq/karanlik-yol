@@ -729,6 +729,11 @@ func close_pause() -> void:
 	panel_pause.visible = false
 	modal = false
 
+func close_end() -> void:
+	panel_end.visible = false
+	modal = false
+	set_driving_visible(true)
+
 func open_end(title: String, body: String, actions: Array) -> void:
 	modal = true
 	_release_all()

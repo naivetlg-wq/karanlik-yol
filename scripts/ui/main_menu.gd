@@ -30,8 +30,13 @@ func _ready() -> void:
 	_build_story()
 	_build_free()
 	_build_garage()
+	_build_cars()
+	_build_gold()
 	_build_settings()
 	GameState.money_changed.connect(func(_v): _update_money())
+	GameState.gold_changed.connect(func(_v): _update_money())
+	if GameState.claim_daily():
+		_toast(Lang.t("daily_gold"))
 	_update_money()
 	if GameState.has_meta("open_garage"):
 		GameState.remove_meta("open_garage")
@@ -41,7 +46,21 @@ func _ready() -> void:
 	Sfx.set_radio_volume(0.6)
 
 func _update_money() -> void:
-	_money_lbl.text = "%s %d TL" % [Lang.t("hud_money"), GameState.money]
+	_money_lbl.text = "%s %d TL     %s: %d" % [Lang.t("hud_money"), GameState.money, Lang.t("gold"), GameState.gold]
+
+func _toast(text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	l.add_theme_constant_override("outline_size", 6)
+	l.position = Vector2(24, 56)
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_interval(2.5)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)
 
 func _page(id: String, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
@@ -84,6 +103,8 @@ func _show(id: String) -> void:
 		(_pages[k] as Control).visible = k == id
 	if id == "garage":
 		_refresh_garage()
+	if id == "cars":
+		_refresh_cars()
 
 func _start(mode: String, checkpoint := false) -> void:
 	GameState.next_mode = mode
@@ -101,6 +122,8 @@ func _build_main() -> void:
 	_btn(v, Lang.t("menu_story"), func(): _show("story"))
 	_btn(v, Lang.t("menu_free"), func(): _show("free"))
 	_btn(v, Lang.t("menu_garage"), func(): _show("garage"))
+	_btn(v, Lang.t("menu_cars"), func(): _show("cars"))
+	_btn(v, Lang.t("menu_gold"), func(): _show("gold"))
 	_btn(v, Lang.t("menu_settings"), func(): _show("settings"))
 	_btn(v, Lang.t("menu_quit"), func():
 		GameState.save_game()
@@ -174,7 +197,7 @@ func _refresh_garage() -> void:
 	for c in _garage_box.get_children():
 		c.queue_free()
 	var car_lbl := Label.new()
-	car_lbl.text = Lang.t("garage_car") % [int(GameState.car_health), GameState.fuel]
+	car_lbl.text = Lang.t("garage_car") % [Lang.t("car_" + GameState.car_id), int(GameState.car().year), int(GameState.car_health), GameState.fuel]
 	car_lbl.add_theme_font_size_override("font_size", 18)
 	car_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_garage_box.add_child(car_lbl)
@@ -223,6 +246,84 @@ func _refresh_garage() -> void:
 			GameState.tint = i
 			GameState.save_game()
 		_refresh_garage())
+
+# ---------------- GALERİ ----------------
+var _cars_box: VBoxContainer
+func _build_cars() -> void:
+	var v := _page("cars", Lang.t("menu_cars"))
+	_cars_box = VBoxContainer.new()
+	_cars_box.add_theme_constant_override("separation", 8)
+	v.add_child(_cars_box)
+	_btn(v, Lang.t("back"), func(): _show("main"))
+
+func _refresh_cars() -> void:
+	for c in _cars_box.get_children():
+		c.queue_free()
+	for id in GameState.CAR_ORDER:
+		var c: Dictionary = GameState.CARS[id]
+		var card := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.08, 0.07, 0.07, 0.9)
+		sb.border_color = Color(1, 0.6, 0.2) if GameState.car_id == id else Color(0.25, 0.25, 0.25)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.set_content_margin_all(12)
+		card.add_theme_stylebox_override("panel", sb)
+		_cars_box.add_child(card)
+		var cv := VBoxContainer.new()
+		card.add_child(cv)
+		var t := Label.new()
+		t.text = "%s  (%d)" % [Lang.t("car_" + id), int(c.year)]
+		t.add_theme_font_size_override("font_size", 24)
+		t.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
+		cv.add_child(t)
+		var d := Label.new()
+		d.text = Lang.t("desc_" + id) + "\n" + Lang.t("car_stats") % [int(c.mass), int(c.torque)]
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.add_theme_font_size_override("font_size", 17)
+		cv.add_child(d)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		cv.add_child(row)
+		if GameState.owns(id):
+			var b := _btn(row, Lang.t("car_in_use") if GameState.car_id == id else Lang.t("car_use"), func():
+				GameState.select_car(id)
+				_refresh_cars(), GameState.car_id == id)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			var b1 := _btn(row, Lang.t("car_buy_tl") % int(c.tl), func():
+				if GameState.buy_car(id, false):
+					Sfx.play("coin", -4)
+				_refresh_cars(), GameState.money < int(c.tl))
+			b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var b2 := _btn(row, Lang.t("car_buy_gold") % int(c.gold), func():
+				if GameState.buy_car(id, true):
+					Sfx.play("coin", -4)
+				_refresh_cars(), GameState.gold < int(c.gold))
+			b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+# ---------------- ALTIN MAĞAZASI ----------------
+func _build_gold() -> void:
+	var v := _page("gold", Lang.t("menu_gold"))
+	var info := Label.new()
+	info.text = Lang.t("gold_info")
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_font_size_override("font_size", 18)
+	v.add_child(info)
+	var test := Label.new()
+	test.text = Lang.t("gold_test")
+	test.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	test.add_theme_font_size_override("font_size", 16)
+	test.add_theme_color_override("font_color", Color(1, 0.5, 0.3))
+	v.add_child(test)
+	for pack in GameState.GOLD_PACKS:
+		var g: int = pack.gold
+		_btn(v, Lang.t("gold_pack") % [g, pack.price], func():
+			# TODO yayın: Google Play Billing / App Store satın alımı burada başlatılacak
+			GameState.add_gold(g)
+			Sfx.play("coin", -2)
+			_toast(Lang.t("gold_added") % g))
+	_btn(v, Lang.t("back"), func(): _show("main"))
 
 func _build_settings() -> void:
 	var v := _page("settings", Lang.t("menu_settings"))

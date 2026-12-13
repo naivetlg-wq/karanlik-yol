@@ -14,8 +14,10 @@ const IDLE_RPM := 850.0
 const REDLINE := 6300.0
 const GEARS := [3.45, 2.05, 1.38, 1.03, 0.82]
 const REVERSE := 3.3
-const FINAL_DRIVE := 3.9
-const MAX_TORQUE := 132.0  # Nm (eski 1.6 benzinli)
+## Araca göre değişir (GameState.CARS): son dişli ve en yüksek tork
+var FINAL_DRIVE := 3.9
+var MAX_TORQUE := 132.0  # Nm
+var _car_grip := 1.0
 
 # --- dış referanslar ---
 var road: Node = null          # Road: yol dışı / bozuk zemin bilgisi
@@ -104,7 +106,12 @@ var _smoke_fx: CPUParticles3D
 var _fuel_warned := false
 
 func _ready() -> void:
-	mass = 1180.0
+	var spec: Dictionary = GameState.car()
+	CarBody.set_model(spec.body)
+	mass = float(spec.mass)
+	MAX_TORQUE = float(spec.torque)
+	FINAL_DRIVE = float(spec.final)
+	_car_grip = float(spec.grip)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, -0.12, 0.15)
 	contact_monitor = true
@@ -153,9 +160,11 @@ func _ready() -> void:
 func _build_collision() -> void:
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
-	b.size = Vector3(1.7, 0.55, 4.3)
+	var lf := CarBody.lf()
+	var lr := CarBody.lr()
+	b.size = Vector3(float(CarBody.M.hw) * 2.0 - 0.02, 0.55, lf + lr - 0.18)
 	cs.shape = b
-	cs.position = Vector3(0, 0.15, 0)
+	cs.position = Vector3(0, 0.15, (lf - lr) * 0.5)
 	add_child(cs)
 	var cs2 := CollisionShape3D.new()
 	var b2 := BoxShape3D.new()
@@ -165,7 +174,9 @@ func _build_collision() -> void:
 	add_child(cs2)
 
 func _build_wheels() -> void:
-	var positions := [Vector3(0.72, 0.0, 1.3), Vector3(-0.72, 0.0, 1.3), Vector3(0.72, 0.0, -1.25), Vector3(-0.72, 0.0, -1.25)]
+	var ra := float(CarBody.M.rear_axle)
+	var tx := float(CarBody.M.hw) - 0.14
+	var positions := [Vector3(tx, 0.0, 1.3), Vector3(-tx, 0.0, 1.3), Vector3(tx, 0.0, ra), Vector3(-tx, 0.0, ra)]
 	for i in 4:
 		var w := VehicleWheel3D.new()
 		w.position = positions[i]
@@ -188,7 +199,7 @@ func _apply_upgrades() -> void:
 	_update_grip(1.0)
 
 func _update_grip(surface_mult: float) -> void:
-	var g := 1.3 * GameState.grip_mult() * weather_grip * surface_mult
+	var g := 1.3 * GameState.grip_mult() * weather_grip * surface_mult * _car_grip
 	for i in wheels.size():
 		var w: VehicleWheel3D = wheels[i]
 		var rear_hb := 0.45 if (i >= 2 and (hud_handbrake or Input.is_action_pressed("handbrake"))) else 1.0

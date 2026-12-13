@@ -13,6 +13,7 @@ var dlg_t := 0.0
 func _ready():
 	process_physics_priority = -100
 	GameState.settings.control = "buttons"
+	if OS.get_environment("KY_CAR") != "": GameState.car_id = OS.get_environment("KY_CAR")
 	GameState.settings.lang = "tr"
 	GameState.money = 750
 	GameState.next_mode = OS.get_environment("KY_MODE") if OS.get_environment("KY_MODE") != "" else "story"

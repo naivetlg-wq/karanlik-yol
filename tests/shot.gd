@@ -14,6 +14,8 @@ func _ready():
 		await get_tree().create_timer(1.5).timeout
 		_save()
 		return
+	if env("KY_CAR") != "":
+		GameState.car_id = env("KY_CAR")
 	GameState.next_mode = env("KY_MODE", "story")
 	if env("KY_CP") != "":
 		GameState.checkpoint = {"chapter": "ch1", "z": float(env("KY_CP")), "fuel": 20.0, "flags": {"tespih": true, "refueled": true}}
@@ -77,6 +79,18 @@ func _ready():
 		"station":
 			game._open_station()
 	await get_tree().create_timer(float(env("KY_EWAIT", "0.6"))).timeout
+	if env("KY_VIEW") != "":   # aracı dışarıdan, çaprazdan göster (model kontrolü)
+		var c3 := Camera3D.new()
+		c3.fov = 45
+		add_child(c3)
+		var xf: Transform3D = car.global_transform
+		var off := Vector3(3.6, 1.3, 4.2) if env("KY_VIEW") == "front" else Vector3(3.8, 1.4, -4.4)
+		c3.global_position = xf * off
+		c3.look_at(xf * Vector3(0, 0.3, 0))
+		c3.current = true
+		game.hud.root.visible = false
+		await get_tree().process_frame
+		await get_tree().process_frame
 	_save()
 func _save():
 	var img = get_viewport().get_texture().get_image()

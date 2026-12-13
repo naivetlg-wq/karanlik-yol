@@ -34,6 +34,39 @@ const PAINTS := [
 	{"id": "gumus", "color": Color(0.55, 0.57, 0.6), "cost": 800},
 ]
 
+## ARAÇLAR (gerçek markalar değil; eski Türk yollarının klasiklerinden esinlenen özgün tasarımlar)
+## fiyat: TL ya da altın. fizik: kütle (kg), tork (Nm), son dişli oranı, tutuş çarpanı.
+## gövde: CarBody parametreleri (stil, uzunluklar, far tipi...)
+const CARS := {
+	"doruk":  {"tl": 0, "gold": 0, "year": 1994, "mass": 1180.0, "torque": 132.0, "final": 3.9, "grip": 1.0,
+		"body": {}},
+	"serce":  {"tl": 6000, "gold": 30, "year": 1991, "mass": 860.0, "torque": 98.0, "final": 4.1, "grip": 1.02,
+		"body": {"style": "hatch", "len_f": 1.78, "len_r": 1.62, "hw": 0.8, "belt": 0.5, "nose": 0.43, "lights": "rect_small", "grille": "slats", "cabin_r": -1.38}},
+	"bozkir": {"tl": 9000, "gold": 45, "year": 1979, "mass": 1060.0, "torque": 118.0, "final": 4.1, "grip": 0.95,
+		"body": {"style": "sedan", "len_f": 2.12, "len_r": 2.18, "nose": 0.44, "belt": 0.48, "trunk": 0.52, "lights": "round4", "grille": "chrome_big", "chrome_bumper": true}},
+	"yayla":  {"tl": 11000, "gold": 55, "year": 1988, "mass": 1120.0, "torque": 125.0, "final": 3.9, "grip": 0.98,
+		"body": {"style": "wagon", "len_f": 2.08, "len_r": 2.3, "nose": 0.42, "lights": "rect_wide", "grille": "slats", "cabin_r": -2.05}},
+	"atmaca": {"tl": 16000, "gold": 80, "year": 1996, "mass": 1170.0, "torque": 150.0, "final": 4.0, "grip": 1.06,
+		"body": {"style": "sedan", "lights": "rect4", "grille": "black_sport", "stripe": true, "spoiler": true}},
+	"meltem": {"tl": 22000, "gold": 110, "year": 1997, "mass": 1220.0, "torque": 165.0, "final": 3.8, "grip": 1.1,
+		"body": {"style": "sedan", "len_f": 2.28, "len_r": 2.3, "nose": 0.36, "belt": 0.5, "trunk": 0.58, "lights": "slim", "grille": "slim", "smooth": true}},
+	"hamal":  {"tl": 18000, "gold": 90, "year": 1982, "mass": 1650.0, "torque": 185.0, "final": 3.6, "grip": 0.92,
+		"body": {"style": "pickup", "len_f": 2.25, "len_r": 2.95, "hw": 0.92, "nose": 0.55, "belt": 0.55, "lights": "round2", "grille": "truck", "chrome_bumper": true, "rear_axle": -1.75, "ride": 0.08}},
+}
+const CAR_ORDER := ["doruk", "serce", "bozkir", "yayla", "atmaca", "hamal", "meltem"]
+## Altın paketleri (mağaza). Gerçek ödeme Google Play / App Store yayınında bağlanır.
+const GOLD_PACKS := [
+	{"gold": 50, "price": "₺29,99"}, {"gold": 150, "price": "₺79,99"},
+	{"gold": 400, "price": "₺179,99"}, {"gold": 1000, "price": "₺399,99"},
+]
+const CONTINUE_COST := 5   # kazadan sonra kaldığın yerden devam (her seferinde iki katına çıkar)
+
+signal gold_changed(value)
+var gold: int = 20
+var car_id := "doruk"
+var owned_cars := ["doruk"]
+var last_daily := ""
+
 var money: int = 1500
 var xp: int = 0
 var fuel: float = 9.0
@@ -94,6 +127,10 @@ func save_game() -> void:
 	cf.set_value("story", "chapters", chapters)
 	cf.set_value("story", "checkpoint", checkpoint)
 	cf.set_value("player", "stats", stats)
+	cf.set_value("player", "gold", gold)
+	cf.set_value("player", "last_daily", last_daily)
+	cf.set_value("car", "id", car_id)
+	cf.set_value("car", "owned", owned_cars)
 	cf.set_value("settings", "all", settings)
 	cf.save(SAVE_PATH)
 
@@ -115,6 +152,12 @@ func load_game() -> void:
 	chapters = cf.get_value("story", "chapters", chapters)
 	checkpoint = cf.get_value("story", "checkpoint", {})
 	stats = cf.get_value("player", "stats", stats)
+	gold = cf.get_value("player", "gold", gold)
+	last_daily = cf.get_value("player", "last_daily", "")
+	car_id = cf.get_value("car", "id", "doruk")
+	owned_cars = cf.get_value("car", "owned", ["doruk"])
+	if not CARS.has(car_id):
+		car_id = "doruk"
 	var s: Dictionary = cf.get_value("settings", "all", {})
 	for k in s.keys():
 		settings[k] = s[k]
@@ -134,6 +177,53 @@ func reset_progress() -> void:
 	chapters = {"ch1": {"done": false, "best_ending": ""}}
 	checkpoint = {}
 	save_game()
+
+# ---------------- ALTIN ----------------
+func add_gold(v: int) -> void:
+	gold = max(0, gold + v)
+	gold_changed.emit(gold)
+	save_game()
+
+func spend_gold(v: int) -> bool:
+	if gold < v:
+		return false
+	gold -= v
+	gold_changed.emit(gold)
+	save_game()
+	return true
+
+## Günde bir kez giriş ödülü (3 altın). Verildiyse true döner.
+func claim_daily() -> bool:
+	var today := Time.get_date_string_from_system()
+	if last_daily == today:
+		return false
+	last_daily = today
+	add_gold(3)
+	return true
+
+# ---------------- ARAÇLAR ----------------
+func car() -> Dictionary:
+	return CARS.get(car_id, CARS["doruk"])
+
+func owns(id: String) -> bool:
+	return owned_cars.has(id)
+
+func buy_car(id: String, with_gold: bool) -> bool:
+	if owns(id):
+		return true
+	var c: Dictionary = CARS[id]
+	var ok := spend_gold(int(c.gold)) if with_gold else spend(int(c.tl))
+	if ok:
+		owned_cars.append(id)
+		car_id = id
+		car_health = 100.0
+		save_game()
+	return ok
+
+func select_car(id: String) -> void:
+	if owns(id):
+		car_id = id
+		save_game()
 
 # ---------------- PARA ----------------
 func add_money(v: int) -> void:
