@@ -174,7 +174,7 @@ func start(checkpoint: Dictionary) -> void:
 	car.parking_brake = true
 	car.seatbelt = false
 	car.lights = 0
-	g.place_car(18.0, true, -3.2)
+	g.place_car(18.0, true, -5.0)
 	g.env.set_weather("clear", true)
 	imam = Ghosts.imam(g.road)
 	var ip := car.to_global(Vector3(1.7, -0.45, 0.4))

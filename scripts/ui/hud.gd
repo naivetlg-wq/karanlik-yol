@@ -27,6 +27,8 @@ var lbl_obj: Label
 var lbl_dist: Label
 var lbl_msg: Label
 var lbl_sub: Label
+var lbl_race: Label
+var race_offer_open := false
 var fear_bar: ProgressBar
 var fuel_bar: ProgressBar
 var health_bar: ProgressBar
@@ -119,6 +121,14 @@ func _build_controls() -> void:
 	root.add_child(tilt_box)
 	var cal := _tb("calibrate", Lang.t("hud_calibrate"))
 	cal.font_size = 12
+	# yarış teklifi düğmeleri (sürüşü durdurmadan cevap verilir)
+	for a in [["race_yes", Lang.t("btn_race_yes"), Color(0.1, 0.45, 0.1, 0.85)], ["race_no", Lang.t("btn_race_no"), Color(0.45, 0.08, 0.06, 0.85)]]:
+		var rb := _tb(a[0], a[1])
+		rb.font_size = 24
+		rb.base_color = a[2]
+		rb.visible = false
+	lbl_race = _label(22, Color(1.0, 0.75, 0.2))
+	lbl_race.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _label(fs: int, col := Color(1, 1, 1)) -> Label:
 	var l := Label.new()
@@ -350,6 +360,12 @@ func _layout() -> void:
 		p.position = Vector2(s.x - 240, by + 2)
 		p.size = Vector2(200, 10)
 		by += 20.0
+	btn.race_yes.position = Vector2(s.x * 0.5 - 190, s.y * 0.36)
+	btn.race_yes.size = Vector2(180, 70)
+	btn.race_no.position = Vector2(s.x * 0.5 + 10, s.y * 0.36)
+	btn.race_no.size = Vector2(180, 70)
+	lbl_race.position = Vector2(0, 66)
+	lbl_race.size = Vector2(s.x, 30)
 	lbl_msg.position = Vector2(0, s.y * 0.24)
 	lbl_msg.size = Vector2(s.x, 40)
 	lbl_sub.position = Vector2(s.x * 0.15, s.y - 120)
@@ -367,10 +383,17 @@ func _apply_control_mode() -> void:
 	tilt_box.visible = mode == "tilt"
 	btn.calibrate.visible = mode == "tilt"
 
+func show_race_offer(v: bool) -> void:
+	race_offer_open = v
+	btn.race_yes.visible = v
+	btn.race_no.visible = v
+
 func set_driving_visible(v: bool) -> void:
 	for b in buttons:
-		if b != interact_btn:
+		if b != interact_btn and not (b.action in ["race_yes", "race_no"]):
 			b.visible = v
+	btn.race_yes.visible = v and race_offer_open
+	btn.race_no.visible = v and race_offer_open
 	if v:
 		_apply_control_mode()
 	wheel_ui.visible = v and GameState.settings.control == "wheel"
@@ -454,6 +477,9 @@ func _on_button_down(b: TouchButton) -> void:
 			request.emit("pause")
 		"calibrate":
 			calibrate_tilt()
+		"race_yes", "race_no":
+			show_race_offer(false)
+			request.emit(b.action)
 		"gear_dr":
 			car.do_action("gear_dr")
 		"look_back":

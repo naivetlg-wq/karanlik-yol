@@ -5,8 +5,12 @@ extends Node3D
 ## böylece oyuncu aynı manzarayı tekrar tekrar görmez. Segmentler oyuncunun önünde kurulur, arkada silinir.
 
 const SEG := 40.0
-const HALF_W := 4.5        # asfalt yarı genişliği (2 şerit + banket)
-const LANE := 1.8          # şerit merkezi
+const HALF_W := 6.0        # asfalt yarı genişliği (3 şerit + banket)
+const LANE := 3.4          # şerit genişliği
+## Şeritler (yol merkezine göre yanal konum): oyuncu yönünde sağ (yavaş) ve sol (hızlı) şerit, bir de karşı şerit
+const LANE_SLOW := -3.4
+const LANE_FAST := 0.0
+const LANE_ONCOMING := 3.4
 const AHEAD := 520.0
 const BEHIND := 90.0
 const GROUND_W := 80.0
@@ -37,6 +41,8 @@ func _ready() -> void:
 	road_mat_solid = ShaderMaterial.new()
 	road_mat_solid.shader = road_mat.shader
 	road_mat_solid.set_shader_parameter("solid_center", 1.0)
+	road_mat.set_shader_parameter("width", HALF_W * 2.0)
+	road_mat_solid.set_shader_parameter("width", HALF_W * 2.0)
 	for m in [road_mat, road_mat_solid]:
 		m.set_shader_parameter("asphalt_tex", MeshKit.tex("res://textures/asphalt.jpg"))
 		m.set_shader_parameter("asphalt_n", MeshKit.tex("res://textures/asphalt_n.jpg"))
@@ -75,9 +81,9 @@ func slope(z: float) -> float:
 func heading(z: float) -> float:
 	return atan(slope(z))
 
-func lane_pos(z: float, lane: int) -> Vector3:
-	# lane 1: oyuncu yönü (sağ şerit, -X), lane -1: karşı şerit
-	return Vector3(center_x(z) - LANE * lane, 0.0, z)
+func lane_pos(z: float, lx: float) -> Vector3:
+	# lx: yol merkezine göre yanal konum (LANE_SLOW / LANE_FAST / LANE_ONCOMING)
+	return Vector3(center_x(z) + lx, 0.0, z)
 
 ## Aracın yola göre yanal konumu (pozitif = karşı şerit tarafı)
 func lateral(pos: Vector3) -> float:

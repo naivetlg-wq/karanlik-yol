@@ -16,10 +16,10 @@ func setup(r: Road, zc: float, label := "PETROL") -> void:
 	z_center = zc
 	var c := road.center_x(zc)
 	var yaw := road.heading(zc)
-	var base := Vector3(c + side * 16.0, 0.0, zc)
+	var base := Vector3(c + side * 17.6, 0.0, zc)
 	position = base
 	rotation.y = yaw
-	road.pads.append({"z0": zc - 45.0, "z1": zc + 45.0, "lat0": -28.0, "lat1": -4.0})
+	road.pads.append({"z0": zc - 45.0, "z1": zc + 45.0, "lat0": -30.0, "lat1": -5.6})
 	var asphalt := MeshKit.mat(Color(0.13, 0.13, 0.14), 0.85)
 	MeshKit.box(self, Vector3(22, 0.04, 84), Vector3(0, 0.03, 0), asphalt)
 	# kanopi

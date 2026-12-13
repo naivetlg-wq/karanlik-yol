@@ -7,7 +7,7 @@ var log_t := 0.0
 var phase := "intro"
 var t0 := 0.0
 var mark := {}
-var lane := -1.8
+var lane := Road.LANE_SLOW
 var station_state := ""
 var dlg_t := 0.0
 func _ready():
@@ -31,6 +31,10 @@ func _ready():
 	game.horror.subtitle.connect(func(tx, _s): print("  [ALTYAZI] ", tx))
 	game.hud.choice_made.connect(func(id): print("  [SEÇİM] ", id))
 	game.horror.jumpscare.connect(func(k): print("  [KORKU] jumpscare ", k))
+	if OS.get_environment("KY_RACE") != "":
+		game.traffic._racer_t = 8.0
+	game.traffic.race_offer.connect(func(_r): print("  [YARIŞ] teklif geldi"))
+	game.traffic.race_finished.connect(func(w): print("  [YARIŞ] bitti, kazandı=", w))
 	game.car.crashed.connect(func(st, b): print("  [KAZA] güç=%.0f %s" % [st, b.get_class()]))
 	_intro()
 func _intro():
@@ -75,21 +79,21 @@ func _physics_process(delta):
 	var road = game.road
 	var z = car.global_position.z
 	var want_speed := 105.0
-	# önde araç varsa karşı şeritten sollama
+	# önde araç varsa sol şeritten sollama
 	var blocked := false
-	var oncoming_close := false
 	for c in game.traffic.cars:
 		if not is_instance_valid(c): continue
 		var dz = c.z - z
-		if c.lane == 1 and dz > 0 and dz < 55: blocked = true
-		if c.lane == -1 and dz > -10 and dz < 160: oncoming_close = true
-	if blocked and not oncoming_close: lane = 1.8
-	elif not blocked and lane > 0: 
-		var clear := true
+		if c.lane == 1 and abs(c.lx - lane) < 1.6 and dz > 0 and dz < 55 and c.speed < 27.0: blocked = true
+	if blocked:
+		var other = Road.LANE_FAST if lane < -1.7 else Road.LANE_SLOW
+		var free := true
 		for c in game.traffic.cars:
-			if is_instance_valid(c) and c.lane == 1 and abs(c.z - z) < 14: clear = false
-		if clear: lane = -1.8
-	if blocked and oncoming_close and lane < 0: want_speed = 40.0
+			if is_instance_valid(c) and c.lane == 1 and abs(c.lx - other) < 1.6 and c.z - z > -15 and c.z - z < 60: free = false
+		if free: lane = other
+		else: want_speed = 40.0
+	if OS.get_environment("KY_RACE") != "" and game.traffic.race_state == "offer":
+		game._on_request("race_yes")
 	# benzinlik
 	if GameState.next_mode == "story" and z > 3900 and z < 4100 and station_state != "done":
 		want_speed = 30.0
@@ -101,7 +105,7 @@ func _physics_process(delta):
 				_refuel()
 	if game.horror.woman_node and is_instance_valid(game.horror.woman_node) and OS.get_environment("KY_WOMAN") == "stop":
 		var wd = game.horror.woman_node.global_position.z - z
-		if wd > 0 and wd < 60: want_speed = 0.0 if wd < 35 else 25.0; lane = -1.8
+		if wd > 0 and wd < 60: want_speed = 0.0 if wd < 35 else 25.0; lane = Road.LANE_SLOW
 	var look = z + 10.0 + car.speed_kmh * 0.18
 	var tx = road.center_x(look) + lane
 	var local = car.to_local(Vector3(tx, car.global_position.y, look))
@@ -141,5 +145,5 @@ func _refuel():
 	game._on_request("station_close")
 	await get_tree().create_timer(5.0).timeout
 	station_state = "done"
-	lane = -1.8
+	lane = Road.LANE_SLOW
 	game.car.parking_brake = false

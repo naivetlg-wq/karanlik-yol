@@ -53,6 +53,11 @@ func _ready() -> void:
 		GameState.add_money(b)
 		hud.pop(Lang.t("pop_near") + " +%d" % b, Color(0.5, 0.9, 1.0)))
 	traffic.accident.connect(_on_accident)
+	traffic.race_offer.connect(func(_r):
+		Sfx.play("horn", -4)
+		hud.show_message(Lang.t("race_offer"), 6.0)
+		hud.show_race_offer(true))
+	traffic.race_finished.connect(_on_race_finished)
 	horror.subtitle.connect(func(t, s): hud.show_subtitle(t, s))
 	horror.fear_changed.connect(func(v): hud.fear = v)
 	horror.jumpscare.connect(_on_jumpscare)
@@ -85,12 +90,13 @@ func _start_free() -> void:
 	horror.auto_events = GameState.free_horror
 	horror.intensity = 0.35
 	traffic.density = 1.0
+	traffic.racers_enabled = true
 	_next_station_z = 2500.0
 	hud.set_fade_instant(1.0)
 	hud.fade_to(0.0)
 
 ## Aracı yolda belirtilen mesafeye yerleştirir (lane_offset: yol merkezine göre)
-func place_car(z: float, story: bool, lane_offset := -1.8) -> void:
+func place_car(z: float, story: bool, lane_offset := Road.LANE_SLOW) -> void:
 	var x := road.center_x(z) + lane_offset
 	car.global_transform = Transform3D(Basis(Vector3.UP, road.heading(z)), Vector3(x, 0.55, z))
 	car.linear_velocity = Vector3.ZERO
@@ -115,6 +121,17 @@ func _process(delta: float) -> void:
 	road.set_weather(clampf(env.cur.rain * 1.3 + env.cur.snow * 0.3, 0.0, 1.0), env.cur.snow)
 	road.set_night(n)
 	traffic.night = n > 0.45
+	# yarış göstergesi
+	var rd := traffic.race_distance_left()
+	if rd.is_empty():
+		if hud.lbl_race.text != "" and traffic.race_state != "racing":
+			hud.lbl_race.text = ""
+		if hud.race_offer_open and traffic.race_state != "offer":
+			hud.show_race_offer(false)
+	else:
+		var g: float = rd.gap
+		var pos := Lang.t("race_ahead") % int(g) if g >= 0.0 else Lang.t("race_behind") % int(-g)
+		hud.lbl_race.text = Lang.t("race_hud") % [maxf(0.0, rd.left) / 1000.0, pos]
 	# gece farsız sürüş uyarısı
 	if n > 0.55 and car.lights < 2 and car.speed_kmh > 20.0:
 		_night_warn_t -= delta
@@ -200,6 +217,12 @@ func _on_request(what: String) -> void:
 			_save()
 			GameState.set_meta("open_garage", true)
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		"race_yes":
+			traffic.accept_race()
+			hud.show_message(Lang.t("race_go"), 3.0)
+		"race_no":
+			traffic.decline_race()
+			hud.show_message(Lang.t("race_declined"), 3.0)
 		"continue_gold":
 			get_tree().paused = false
 			_continue_with_gold()
@@ -305,6 +328,18 @@ func _fail(reason: String) -> void:
 	var cost := GameState.CONTINUE_COST * int(pow(2, _continues))
 	var acts := [["continue_gold", Lang.t("btn_continue_gold") % cost], ["retry", Lang.t("btn_retry")], ["main_menu", Lang.t("pause_menu")]]
 	hud.open_end(Lang.t("fail_title"), reason + ("" if GameState.gold >= cost else "\n" + Lang.t("no_gold") % cost), acts)
+
+func _on_race_finished(won: bool) -> void:
+	hud.lbl_race.text = ""
+	hud.show_race_offer(false)
+	if won:
+		var prize := 500
+		GameState.add_money(prize)
+		GameState.add_gold(3)
+		Sfx.play("coin", -2)
+		hud.show_message(Lang.t("race_won") % prize, 5.0)
+	else:
+		hud.show_message(Lang.t("race_lost"), 4.0)
 
 ## Altınla kaldığın yerden devam: araç yolun ortasına, şeride geri konur, tamir edilir.
 var _continues := 0

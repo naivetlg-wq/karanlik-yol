@@ -158,7 +158,7 @@ func lights_out(secs: float) -> void:
 	add_fear(15)
 	# karanlıkta önde bir figür belirir, farlar geri gelince yok olur
 	var f := Ghosts.shadow_figure(self)
-	f.global_position = _ahead_pos(22.0, -1.8)
+	f.global_position = _ahead_pos(22.0, Road.LANE_SLOW)
 	_face_to(f, car.global_position)
 	_actor(f, func(a, _d):
 		return a.t < secs)
@@ -392,7 +392,7 @@ func woman_in_road(mode := "story") -> void:
 	_woman_mode = mode
 	var w := Ghosts.woman(self)
 	woman_node = w
-	w.global_position = _ahead_pos(maxf(150.0, car.speed_kmh * 2.2), -1.8)
+	w.global_position = _ahead_pos(maxf(150.0, car.speed_kmh * 2.2), Road.LANE_SLOW)
 	_face_to(w, car.global_position)
 	var st := {"stopped_t": 0.0, "flick": false, "done": false}
 	_actor(w, func(a, d):
