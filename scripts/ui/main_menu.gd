@@ -2,6 +2,16 @@ extends Control
 ## Ana menü: Hikâye modu, Serbest sürüş, Garaj (geliştirme/tamir/boya), Ayarlar.
 
 var _pages := {}
+var _scrolls := {}
+var _current := "main"
+# --- parmakla kaydırma (akıcı, ataletli) ---
+var _touching := false
+var _dragging := false
+var _drag_start := Vector2.ZERO
+var _scroll_start := 0.0
+var _last_y := 0.0
+var _vel := 0.0
+var _blocked_until := 0
 var _money_lbl: Label
 
 func _ready() -> void:
@@ -69,6 +79,9 @@ func _page(id: String, title: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(640, 600)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.set_meta("menu_scroll", true)
+	_scrolls[id] = scroll
 	center.add_child(scroll)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -91,14 +104,67 @@ func _btn(parent: Node, text: String, cb: Callable, disabled := false) -> Button
 	b.custom_minimum_size = Vector2(0, 60)
 	b.add_theme_font_size_override("font_size", 22)
 	b.disabled = disabled
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	b.pressed.connect(func():
+		if _dragging or Time.get_ticks_msec() < _blocked_until:
+			return   # parmak kaydırıyordu: düğmeye basılmış sayılmaz
 		Sfx.play("click", -6)
 		cb.call()
 	)
 	parent.add_child(b)
 	return b
 
+func _active_scroll() -> ScrollContainer:
+	return _scrolls.get(_current, null)
+
+func _input(event: InputEvent) -> void:
+	var sc := _active_scroll()
+	if sc == null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touching = true
+			_dragging = false
+			_drag_start = event.position
+			_scroll_start = sc.scroll_vertical
+			_last_y = event.position.y
+			_vel = 0.0
+		else:
+			_touching = false
+			if _dragging:
+				_blocked_until = Time.get_ticks_msec() + 120
+				get_viewport().set_input_as_handled()
+			_dragging = false
+	elif event is InputEventScreenDrag and _touching:
+		if not _dragging and absf(event.position.y - _drag_start.y) > 14.0:
+			_dragging = true
+			_drag_start = event.position
+			_scroll_start = sc.scroll_vertical
+		if _dragging:
+			sc.scroll_vertical = int(_scroll_start - (event.position.y - _drag_start.y))
+			var dt := maxf(get_process_delta_time(), 0.001)
+			_vel = lerpf(_vel, -(event.position.y - _last_y) / dt, 0.4)
+			_last_y = event.position.y
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			sc.scroll_vertical += 60
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			sc.scroll_vertical -= 60
+
+func _process(delta: float) -> void:
+	# parmak bırakılınca kayma yavaşça durur
+	if not _touching and absf(_vel) > 20.0:
+		var sc := _active_scroll()
+		if sc:
+			sc.scroll_vertical = int(sc.scroll_vertical + _vel * delta)
+		_vel *= exp(-delta * 4.0)
+	elif not _touching:
+		_vel = 0.0
+
 func _show(id: String) -> void:
+	_current = id
+	_vel = 0.0
 	for k in _pages.keys():
 		(_pages[k] as Control).visible = k == id
 	if id == "garage":
@@ -161,6 +227,7 @@ func _option(parent: Node, label: String, items: Array, current: int, cb: Callab
 	l.add_theme_font_size_override("font_size", 19)
 	h.add_child(l)
 	var o := OptionButton.new()
+	o.mouse_filter = Control.MOUSE_FILTER_PASS
 	o.custom_minimum_size = Vector2(340, 52)
 	o.add_theme_font_size_override("font_size", 19)
 	for it in items:
@@ -234,7 +301,10 @@ func _refresh_garage() -> void:
 		sb.set_border_width_all(3)
 		b.add_theme_stylebox_override("normal", sb)
 		b.add_theme_color_override("font_color", Color(1, 1, 1) if p.color.get_luminance() < 0.5 else Color(0, 0, 0))
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.pressed.connect(func():
+			if _dragging or Time.get_ticks_msec() < _blocked_until:
+				return
 			if GameState.paint != i and GameState.spend(p.cost):
 				GameState.paint = i
 				GameState.save_game()
@@ -262,6 +332,7 @@ func _refresh_cars() -> void:
 	for id in GameState.CAR_ORDER:
 		var c: Dictionary = GameState.CARS[id]
 		var card := PanelContainer.new()
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.08, 0.07, 0.07, 0.9)
 		sb.border_color = Color(1, 0.6, 0.2) if GameState.car_id == id else Color(0.25, 0.25, 0.25)
